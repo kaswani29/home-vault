@@ -1,0 +1,186 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light">
+<title>Home Vault · Save Secret</title>
+<style nonce="@NONCE@">
+*{box-sizing:border-box}
+body{background:#f3f5f0;color:#122f2d;font:16px/1.48 -apple-system,BlinkMacSystemFont,system-ui,sans-serif;margin:0;padding:clamp(18px,5vh,64px) 18px}
+main{max-width:460px;margin:auto}
+header{display:flex;align-items:center;gap:10px;font-weight:650;letter-spacing:-.02em;margin:0 0 18px 4px;font-size:18px}
+svg{width:32px;height:32px;color:#116052}
+section{background:#fff;padding:clamp(20px,5vw,30px);border-radius:22px;box-shadow:0 6px 20px #1630200b}
+small{font-size:12px;font-weight:700;color:#28665c;text-transform:uppercase;letter-spacing:.09em}
+h1{font-size:26px;line-height:1.15;letter-spacing:-.03em;margin:10px 0 8px;overflow-wrap:anywhere}
+p{font-size:15px;color:#425752;margin:8px 0 16px}
+label{font-size:14px;font-weight:600;display:block;margin-top:14px}
+input,select,button{display:block;width:100%;padding:12px 13px;border-radius:11px;font:inherit;font-size:16px}
+input,select{border:1px solid #8aa39e;background:#fafcf9;margin-top:6px;color:#122f2d}
+.secret-wrap{position:relative}
+.secret-wrap input{padding-right:70px}
+.toggle{position:absolute;right:8px;top:50%;transform:translateY(-50%);width:auto;margin:0;padding:6px 10px;min-height:auto;font-size:13px;background:#e6f0ed;color:#145955;border-radius:8px;font-weight:600;cursor:pointer;border:none}
+details{margin-top:14px}
+summary{cursor:pointer;font-size:14px;font-weight:600;color:#305d52;padding:6px 0}
+fieldset{border:0;margin:16px 0 0;padding:0}
+legend{font-size:14px;font-weight:600;margin-bottom:4px}
+fieldset label{margin-top:0;border-bottom:1px solid #e7ecea;padding:9px 0;font-weight:500;cursor:pointer}
+fieldset label:has(:checked){color:#006758;font-weight:650}
+fieldset input{display:inline-block;width:18px;height:18px;vertical-align:middle;accent-color:#09574d;margin:0 9px 2px 0;padding:0}
+button{color:#fff;background:#09574d;border:none;font-weight:650;margin-top:20px;min-height:48px;cursor:pointer}
+button:disabled{opacity:.55;cursor:default}
+button.secondary{background:#e6f0ed;color:#145955;margin-top:10px}button.danger{background:#a63829;margin-top:10px}
+.hint{font-size:13px;color:#546561;margin:6px 0 0}
+#message{font-size:14px;color:#973523;margin:12px 0 0}#message.ok{color:#0b5d50}#message:empty{display:none}
+footer{font-size:13px;color:#536660;text-align:center;margin-top:16px}
+[hidden]{display:none!important}
+</style>
+<main>
+<header><svg viewBox="0 0 36 36" fill="none" aria-hidden="true"><path d="M4 15 18 4l14 11v15H4Z" stroke="currentColor" stroke-width="2.6" stroke-linejoin="round"/><circle cx="18" cy="18" r="3" fill="currentColor"/><path d="M18 19v6" stroke="currentColor" stroke-width="3" stroke-linecap="round"/></svg>Home Vault</header>
+<section>
+<small id="badge">Local secret entry</small>
+<h1 id="title">Save secret</h1>
+<p id="detail"></p>
+<div id="formBody">
+<label>What do you want to do?
+<select id="kind">
+<option value="login">Sign in to a website</option>
+<option value="token">Call an API</option>
+<option value="cli">Run a command with a token</option>
+<option value="password">Fill a file or Wi-Fi configuration</option>
+</select>
+</label>
+<label id="userWrap" hidden>Username / email<input id="username" type="text" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="512"></label>
+<label><span id="secretLabel">Password / secret</span>
+<div class="secret-wrap">
+<input id="secret" type="password" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="8192">
+<button type="button" class="toggle" id="toggleBtn">Show</button>
+</div>
+</label>
+<p class="hint" id="updateHint" hidden>Leave blank to keep the current saved secret and update only hosts, actions or access.</p>
+<label>Allowed website / host(s)
+<input id="hosts" type="text" placeholder="api.example.com, server.local:8123" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="500">
+</label>
+<p class="hint">Separate hosts with commas. Leaving this blank blocks browser logins and all HTTP requests.</p>
+<fieldset><legend>Allowed actions</legend>
+<label><input type="checkbox" name="action" value="browser">Sign in with Chrome</label>
+<label><input type="checkbox" name="action" value="http">Send authenticated API requests</label>
+<label><input type="checkbox" name="action" value="cli">Pass to a command as an environment variable</label>
+<label><input type="checkbox" name="action" value="file">Write into a file</label>
+</fieldset>
+<p class="hint">Commands and files can expose the value outside Home Vault. Enable only what you need.</p>
+<details id="advancedAuth"><summary>HTTP header options</summary>
+<label>HTTP auth mode
+<select id="auth">
+<option value="bearer">Authorization: Bearer &lt;secret&gt;</option>
+<option value="basic">Authorization: Basic (username &amp; password)</option>
+<option value="header">Custom HTTP header (e.g. X-API-Key)</option>
+</select>
+</label>
+<label id="hdrWrap" hidden>Header name<input id="headerName" type="text" placeholder="X-API-Key" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="64"></label>
+</details>
+<fieldset id="recips"><legend>Who can use it?</legend><div id="recipList"></div></fieldset>
+<button type="button" id="saveBtn">Save</button>
+<button type="button" class="secondary" id="cancelBtn">Cancel</button>
+<button type="button" class="danger" id="deleteBtn" hidden>Delete saved secret</button>
+</div>
+<p id="message" role="status" aria-live="polite"></p>
+</section>
+<footer>Encrypted on your Mac. This link closes after saving.</footer>
+</main>
+<script nonce="@NONCE@">
+"use strict";
+const c=@CONFIG@;
+const $=id=>document.getElementById(id);
+$("title").textContent=(c.is_update?"Update ":"Save ")+c.name;
+if(c.phone)$("badge").textContent=c.id?"iPhone · Passkey required":"iPhone · Paired device";
+$("detail").textContent=(c.requester?"Requested by "+c.requester+". ":"")+(c.reason||"Review where this credential can be used.");
+$("kind").value=c.kind==="token" && c.actions.length===1 && c.actions[0]==="cli"?"cli":c.kind;
+const kindValue=()=>$("kind").value==="cli"?"token":$("kind").value;
+const actionBoxes=document.querySelectorAll('input[name="action"]');
+for(const box of actionBoxes)box.checked=c.actions.includes(box.value);
+$("auth").value=c.auth||"bearer";
+$("headerName").value=c.header_name||"";
+$("hosts").value=c.hosts||"";
+$("updateHint").hidden=!c.is_update;
+$("deleteBtn").hidden=!c.is_update||c.phone;
+if(c.auth==="header")$("advancedAuth").open=true;
+for(const r of c.recipients){
+ const lab=document.createElement("label");
+ const box=document.createElement("input");
+ box.type="checkbox";box.name="recip";box.value=r.id;box.checked=!!r.enabled;
+ lab.appendChild(box);lab.appendChild(document.createTextNode(r.label));
+ $("recipList").appendChild(lab);
+}
+function syncFields(){
+ const kind=$("kind").value, auth=$("auth").value;
+ $("userWrap").hidden=!(kind==="login"||auth==="basic");
+ $("hdrWrap").hidden=auth!=="header";
+ $("secretLabel").textContent=kindValue()==="token"?"API token / key":"Password";
+}
+$("kind").onchange=()=>{
+ const preset={login:"browser",token:"http",password:"file",cli:"cli"}[$("kind").value];
+ for(const box of actionBoxes)box.checked=box.value===preset;
+ if($("kind").value==="login")$("auth").value="basic";
+ else if($("auth").value==="basic")$("auth").value="bearer";
+ syncFields();
+};
+$("auth").onchange=syncFields;
+syncFields();
+$("toggleBtn").onclick=()=>{
+ const inp=$("secret");
+ const show=inp.type==="password";
+ inp.type=show?"text":"password";
+ $("toggleBtn").textContent=show?"Hide":"Show";
+};
+function setDisabled(v){for(const el of document.querySelectorAll("input,select,button"))el.disabled=v;}
+const encode=buf=>btoa(String.fromCharCode(...new Uint8Array(buf))).replaceAll("+","-").replaceAll("/","_").replaceAll("=","");
+const decode=str=>Uint8Array.from(atob(str.replaceAll("-","+").replaceAll("_","/")),x=>x.charCodeAt(0));
+async function post(payload){
+ payload.nonce=c.nonce;
+ payload.expected_lock_gen=c.lock_gen;
+ payload.expected_rev=c.rev;
+ setDisabled(true);$("message").textContent="";$("message").className="";
+ try{
+  if(c.phone && c.id && payload.action!=="cancel"){
+   const cred=await navigator.credentials.get({publicKey:{
+    challenge:decode(c.challenge),rpId:c.rp,userVerification:"required",timeout:90000,
+    allowCredentials:[{type:"public-key",id:decode(c.id)}]
+   }});
+   payload.assertion={id:encode(cred.rawId),client:encode(cred.response.clientDataJSON),
+    auth:encode(cred.response.authenticatorData),signature:encode(cred.response.signature)};
+  }
+  const res=await fetch(location.pathname,{method:"POST",redirect:"error",credentials:"omit",
+   headers:{"Content-Type":"application/json"},cache:"no-store",body:JSON.stringify(payload)});
+  const text=await res.text();
+  if(res.ok){
+   $("secret").value="";$("username").value="";
+   $("formBody").hidden=true;
+   $("title").textContent="Done";
+   $("detail").textContent=text;
+   $("message").className="ok";
+   $("message").textContent="You can close this tab.";
+   return;
+  }
+  if(c.phone){$("secret").value="";$("username").value="";$("formBody").hidden=true;}
+  $("message").textContent=(text||"Could not save.")+(c.phone?" Request a new link.":"");
+  setDisabled(false);
+ }catch(e){
+  $("message").textContent=e.name==="NotAllowedError"?"Passkey verification cancelled.":"Connection interrupted. Check vault status.";
+  setDisabled(false);
+ }
+}
+$("saveBtn").onclick=()=>{
+ const secret=$("secret").value;
+ const checked=name=>Array.from(document.querySelectorAll('input[name="'+name+'"]:checked'),x=>x.value);
+ if(!secret&&!c.is_update){$("message").textContent="Enter a password or token.";$("secret").focus();return;}
+ post({action:secret?"save":"update_meta",kind:kindValue(),auth:$("auth").value,
+  username:$("username").value,secret,header_name:$("auth").value==="header"?$("headerName").value.trim():"",
+  hosts:$("hosts").value,recipients:checked("recip"),actions:checked("action")
+ });
+};
+$("deleteBtn").onclick=()=>{if(confirm("Delete this saved secret?"))post({action:"delete"});};
+$("cancelBtn").onclick=()=>post({action:"cancel"});
+window.addEventListener("pagehide",()=>{$("secret").value="";$("username").value="";});
+</script>
+</html>

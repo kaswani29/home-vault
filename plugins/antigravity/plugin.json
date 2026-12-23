@@ -1,0 +1,12 @@
+{
+  "name": "home-vault",
+  "displayName": "Home Vault",
+  "description": "Save passwords, website logins, API tokens, and Wi-Fi secrets once via inline chat UI or remote iPhone link, then let Codex, Claude Code, and Antigravity reuse them securely without exposing secrets in chat.",
+  "version": "3.0.0",
+  "logo": "assets/logo.svg",
+  "suggestedPrompts": [
+    "Open Home Vault to view or manage my saved credentials",
+    "Save a new website login or API token in Home Vault",
+    "Check which Home Vault credentials are ready to use"
+  ]
+}

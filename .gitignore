@@ -1,0 +1,16 @@
+private/
+*.key
+vault.json
+local_secrets.json
+local_meta.json
+sharing.json
+permissions.json
+agents-*.json
+activity.json
+device.json
+SessionCLI
+mcp-app/node_modules/
+__pycache__/
+*.pyc
+.env
+.DS_Store

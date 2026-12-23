@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "home-vault": {
+      "command": "${HOME}/.local/bin/home-vault-mcp",
+      "args": []
+    }
+  }
+}

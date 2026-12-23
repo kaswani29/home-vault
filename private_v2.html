@@ -1,0 +1,337 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light">
+<title>Home Vault · Private</title>
+<style nonce="@NONCE@">
+*{box-sizing:border-box}body{background:#f3f5f0;color:#122f2d;font:17px/1.48 -apple-system,BlinkMacSystemFont,system-ui,sans-serif;margin:0;padding:clamp(20px,7vh,84px) 20px}
+main{max-width:430px;margin:auto}header{display:flex;align-items:center;gap:10px;font-weight:650;letter-spacing:-.02em;margin:0 0 22px 4px}
+svg{width:35px;height:35px;color:#116052}section{background:#fff;padding:clamp(21px,6vw,31px);border-radius:24px;box-shadow:0 6px 20px #1630200b}
+small{font-size:12px;font-weight:700;color:#28665c;text-transform:uppercase;letter-spacing:.09em}h1{font-size:29px;line-height:1.13;letter-spacing:-.032em;margin:13px 0 12px;overflow-wrap:anywhere}
+p{font-size:16px;color:#425752;margin:12px 0 18px}label{font-size:15px;font-weight:550;display:block}
+input,button{display:block;width:100%;padding:14px;border-radius:12px;font:inherit;font-size:17px}
+#field,#account,#urlField,#addShare{margin-top:14px}#target{font-size:16px}select{min-width:0;max-width:100%}
+summary{cursor:pointer;padding:12px 0;color:#305d52}#permissions{min-width:0}#existing{line-height:1.5}#scope{padding:12px;background:#eef6f2;border-radius:12px}
+input{border:1px solid #789994;background:#fafcf9;margin-top:6px}button{color:white;background:#09574d;border:none;font-weight:650;margin-top:20px;min-height:52px}
+button:disabled{opacity:.55}.danger{background:#a63829}
+footer{font-size:14px;color:#536660;text-align:center;margin-top:18px}#message{font-size:15px;margin-bottom:0}#message:empty{display:none}[hidden]{display:none!important}
+#permissions{font-size:16px}select{width:100%;font:inherit;background:white;color:#173831;padding:12px;border:1px solid #98aaa6;border-radius:10px;margin:5px 0}
+fieldset{border:0;margin:0;padding:0}legend{font-size:14px;font-weight:600;margin-bottom:4px}
+fieldset label{border-bottom:1px solid #e2e6e4;padding:10px 0;cursor:pointer}
+fieldset label:has(:checked){color:#006758;font-weight:700}
+fieldset input{display:inline-block;width:18px;height:18px;vertical-align:middle;accent-color:#09574d;margin:0 8px 2px 0;padding:0}
+fieldset span{display:block;margin-left:26px;color:#546561;font-size:13px;font-weight:400}
+.badge{display:inline-block;margin-left:6px;padding:1px 7px;border-radius:999px;font-size:11px;font-weight:650;background:#e5f3ee;color:#0b5d50;vertical-align:middle}
+.badge.paused{background:#fbeae7;color:#973523}
+#existing,.hint{font-size:14px;margin:5px 0 14px}.hint{margin-top:14px}#remove{color:#a63829}
+</style>
+<main>
+<header><svg viewBox="0 0 36 36" fill="none" aria-hidden="true"><path d="M4 15 18 4l14 11v15H4Z" stroke="currentColor" stroke-width="2.6" stroke-linejoin="round"/><circle cx="18" cy="18" r="3" fill="currentColor"/><path d="M18 19v6" stroke="currentColor" stroke-width="3" stroke-linecap="round"/></svg>Home Vault</header>
+<section>
+<small>Private vault</small>
+<h1 id="title">Private approval</h1>
+<p id="detail"></p>
+<div id="permissions" hidden>
+<label for="target" id="recipient">Chat</label>
+<select id="target"></select>
+<p id="existing"></p>
+<div id="summary" class="hint"></div>
+<fieldset id="options"><legend>Permission</legend>
+<label id="always"><input type="radio" name="mode" value="always"> Allow until revoked <span>Remember this chat after a restart</span></label>
+<label id="resume" hidden><input type="radio" name="mode" value="resume"> Unlock approved chats <span>Keep current access</span></label>
+<label id="remove"><input type="radio" name="mode" value="remove"> Revoke access <span>Keep the saved login</span></label>
+<details id="temporary"><summary>Temporary access</summary>
+<label><input type="radio" name="mode" value="once"> Allow one check <span>Use within 10 minutes</span></label>
+<label><input type="radio" name="mode" value="hour"> Allow for one hour <span>From when the link was created</span></label>
+</details>
+</fieldset>
+<p class="hint" id="scope">Approving access opens the vault for all currently approved chats. A restart or manual lock requires another phone unlock. No checks run automatically.</p>
+</div>
+<div id="sharing" hidden>
+<fieldset id="shareChecks"><legend>Who can use it?</legend>
+<div id="shareList"></div>
+<details id="chatOnly" hidden><summary>Single-chat option</summary><div id="chatList"></div></details>
+</fieldset>
+<p id="disclosure" class="hint">Lasts across restarts until you uncheck access, lock the vault, or change this entry. The Mac keeps an encrypted copy and its key; software running as your Mac user could recover it.</p>
+<button type="button" class="danger" id="stopShare" hidden>Remove all access</button>
+</div>
+<div id="format" hidden>
+<label for="kind">What are you saving?</label>
+<select id="kind"><option value="password">Password only</option><option value="login">Username and password</option><option value="token">API token</option></select>
+</div>
+<label id="account" hidden>Username<input type="text" id="username" maxlength="512" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false"></label>
+<label id="field" hidden><span id="secret">Password</span><input type="password" autocomplete="off" autocapitalize="none" spellcheck="false" id="password"></label>
+<div id="addShare" hidden>
+<fieldset id="addShareChecks"><legend>Share with agents right away (optional)</legend>
+<div id="addShareList"></div>
+</fieldset>
+</div>
+<label id="urlField" hidden>Trusted HTTPS address<input id="destination" type="url" placeholder="https://service.example/account" maxlength="320" autocomplete="off" autocapitalize="none" spellcheck="false"></label>
+<p id="destinationInfo" class="hint" hidden></p>
+<button type="button" id="action" disabled>Continue</button>
+<p id="message" role="status" aria-live="polite"></p>
+</section>
+<footer>This private setup link expires in 10 minutes.</footer>
+</main>
+<script nonce="@NONCE@">
+"use strict";
+const c=@CONFIG@;
+const $=id=>document.getElementById(id), btn=$("action"), msg=$("message"), pw=$("password");
+const decode=s=>Uint8Array.from(atob(s.replace(/-/g,"+").replace(/_/g,"/")+"=".repeat((4-s.length%4)%4)),x=>x.charCodeAt(0));
+const encode=a=>btoa(String.fromCharCode(...new Uint8Array(a))).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"");
+const router=c.name==="xfinity", name=router?"Xfinity gateway":c.name;
+const writing=["add","update"].includes(c.op);
+const agents=c.op==="agents", github=c.kind==="github-token", user=$("username");
+const target=github?"Use a fine-grained personal access token with minimal permissions. The Mac will check the username against api.github.com/user before saving. Never enter a GitHub password.":router?"The Mac will check the local admin login at 10.0.0.1 once before saving. A failed check leaves the vault unchanged.":"Save once, then optionally share with your agents below.";
+const sharing=c.op==="share";
+const views={
+ share:["Share "+name,"Check every assistant that should keep ongoing access. They receive only the result and the password stays hidden.","Save sharing"],
+ setup:["Create your passkey","Create a passkey, then verify it to finish. Keep access to this passkey and this private hostname. Without them you may lose access. Your existing logins stay unchanged.","Create passkey"],
+ add:["Save "+name,target,"Verify and save"],
+ update:["Update "+name,target+" Only this independent copy will change.","Verify and replace"],
+ agents:[(router?"Xfinity":"GitHub")+" access","Requested by "+c.requester+". "+(router?"Check the gateway page at 10.0.0.1. No device list or controls.":"Check the saved account at api.github.com/user. No username or repository data is returned."),"Continue"],
+ check:["Check "+name,github?"Confirm the token matches the saved account at api.github.com/user once.":router?"Approve one local router check for "+c.caller+". Access ends after the check.":"Verify that this entry can be decrypted. Its value stays hidden.","Approve once"],
+ permissions:["Xfinity permissions","Choose who may check the router login. Chats receive a status only. This does not share passwords, list devices or control a door.","Continue"],
+ revoke:["Remove "+name,"Permanently delete this independent copy. Existing Keychain logins and service passwords remain unchanged.","Verify and remove"]
+};
+[$("title").textContent,$("detail").textContent,btn.textContent]=views[c.op];
+$("field").hidden=!writing;
+pw.maxLength=router?256:4096;
+const picker=writing && c.op==="add" && !router && !github;
+$("format").hidden=!picker;
+function format(){
+ const kind=picker?$("kind").value:c.kind;
+ $("account").hidden=!writing || !["login","github-token"].includes(kind);
+ $("secret").textContent=kind==="token"?"API token":github?"GitHub token":"Password";
+ return kind;
+}
+function scopeHint(id){
+ if(id==="codex")return "All chats in Codex on this Mac";
+ if(id==="local")return "Any process running as your Mac user";
+ if(id==="claude"||id==="agy")return "All chats in this signed Mac app";
+ return "Only this specific Codex chat";
+}
+function makeCheck(r,group,checked){
+ const lab=document.createElement("label");
+ const box=document.createElement("input");
+ box.type="checkbox";box.name=group;box.value=r.id;box.checked=checked;
+ lab.appendChild(box);
+ lab.appendChild(document.createTextNode(r.label));
+ if(r.enabled){
+  const b=document.createElement("span");
+  b.className="badge"+(r.paused?" paused":"");
+  b.textContent=r.paused?"Paused":"Shared";
+  b.style.display="inline-block";b.style.marginLeft="6px";
+  lab.appendChild(b);
+ }
+ const sub=document.createElement("span");
+ sub.textContent=scopeHint(r.id);
+ lab.appendChild(sub);
+ return lab;
+}
+function checkedValues(group){
+ return Array.from(document.querySelectorAll('input[name="'+group+'"]:checked')).map(x=>x.value).sort();
+}
+function updateUrlVisibility(activeCount,kind){
+ const needUrl=activeCount>0 && !c.fixed;
+ $("urlField").hidden=!needUrl;
+ $("destinationInfo").hidden=activeCount===0;
+ if(activeCount>0){
+  $("destinationInfo").textContent=c.fixed?(router?"Checks access to the local Xfinity gateway.":"Verifies the saved GitHub account."):"Each use sends "+(kind==="login"?"the username and password using Basic authentication":"the saved value as a Bearer token")+" to this exact address with an HTTPS GET request. Only use a trusted service. No redirects.";
+ }
+}
+$("kind").onchange=()=>{user.value="";pw.value="";const k=format();if(c.op==="add")updateUrlVisibility(checkedValues("addShare").length,k);};
+format();
+btn.classList.toggle("danger",c.op==="revoke");
+const choosing=c.op==="permissions"||agents;
+function selected(){return c.chats[Number($("target").value)];}
+function mode(){return document.querySelector('input[name="mode"]:checked')?.value;}
+function refresh(){
+ const row=selected(), action=mode();
+ $("existing").textContent=({"once":"One check","hour":"Up to one hour","always":"Until revoked","none":"No access"})[row.permission]+" · "+(row.current?"This chat":"Other chat");
+ if(agents){
+  $("existing").textContent=({once:"One check",hour:"Up to one hour",none:"No access"})[row.permission]+" · "+(row.app?"Entire app":"One Codex chat");
+  $("scope").textContent=(row.app?"All chats and models using "+row.label+" on this Mac share this permission. ":"Only this Codex chat has this permission. ")+"Only a status is returned. Approval does not run a check. Locking ends this permission.";
+ }
+ $("remove").hidden=row.permission==="none";
+ btn.classList.toggle("danger",action==="remove");
+ btn.hidden=!action;
+ btn.textContent=({"resume":"Unlock approved chats","once":"Approve one check","hour":"Approve for one hour","always":"Approve until revoked","remove":"Revoke permission"})[action];
+}
+if(choosing){
+ $("permissions").hidden=false;
+ $("always").hidden=agents;
+ if(agents)$("recipient").textContent="Who can run this check?";
+ $("resume").hidden=!c.resume;
+ const approved=c.chats.filter(row=>row.permission!=="none");
+ if(approved.length)$("summary").textContent=(agents?"Approved here: ":"Approved chats: ")+approved.map(row=>row.label+" ("+({once:"one check",hour:"hour",always:"until revoked"})[row.permission]+")").join(", ");
+ c.chats.forEach((chat,i)=>$("target").add(new Option(chat.label,i)));
+ $("temporary").open=agents;
+ $("target").onchange=()=>{
+  for(const option of document.querySelectorAll('input[name="mode"]'))option.checked=false;
+  $("temporary").open=agents;
+  refresh();
+ };
+ $("temporary").ontoggle=()=>{
+  if(!$("temporary").open && ["once","hour"].includes(mode())){
+   $("temporary").querySelector("input:checked").checked=false;
+   refresh();
+  }
+ };
+ $("options").onchange=refresh;
+ refresh();
+}
+let created=null,finished=false;
+if(c.op==="add" && Array.isArray(c.share_recipients)){
+ const list=$("addShareList");
+ for(const r of c.share_recipients)list.appendChild(makeCheck(r,"addShare",false));
+ $("addShare").hidden=false;
+ const syncAdd=()=>{
+  const n=checkedValues("addShare").length;
+  btn.textContent=n?"Save and share":"Verify and save";
+  updateUrlVisibility(n,format());
+ };
+ $("addShareChecks").onchange=syncAdd;
+ syncAdd();
+}
+if(sharing){
+ const anyEnabled=c.recipients.some(r=>r.enabled);
+ const precheck=id=>anyEnabled?false:id===c.requester;
+ let hasHiddenChat=false;
+ for(const r of c.recipients){
+  const on=r.enabled||precheck(r.id);
+  const el=makeCheck(r,"share",on);
+  if(r.chat && !r.enabled){$("chatList").appendChild(el);hasHiddenChat=true;}
+  else $("shareList").appendChild(el);
+ }
+ $("chatOnly").hidden=!hasHiddenChat;
+ if(c.existing_url)$("destination").value=c.existing_url;
+ const syncShare=()=>{
+  const picked=checkedValues("share");
+  updateUrlVisibility(picked.length,c.kind);
+  const removingAll=anyEnabled && picked.length===0;
+  btn.classList.toggle("danger",removingAll);
+  btn.textContent=removingAll?"Remove all access":anyEnabled?"Save sharing":"Allow access";
+  $("stopShare").hidden=!anyEnabled;
+ };
+ $("shareChecks").onchange=syncShare;
+ syncShare();
+ $("sharing").hidden=false;
+ $("stopShare").onclick=()=>submitAction(true);
+}
+btn.disabled=!window.isSecureContext || !window.PublicKeyCredential || !navigator.credentials;
+if(btn.disabled)msg.textContent="Open this private link in a browser with passkey support.";
+btn.onclick=()=>submitAction(false);
+function validUrl(url){
+ return /^https:\/\/[a-zA-Z0-9.-]+(?::[1-9][0-9]{0,4})?(?:\/[a-zA-Z0-9_./~-]*)?$/.test(url);
+}
+function toggleAll(disabled){
+ for(const el of document.querySelectorAll("input,select,button"))el.disabled=disabled;
+}
+async function signBatch(cfg,targets,url){
+ const hash=new Uint8Array(await crypto.subtle.digest("SHA-256",
+  new TextEncoder().encode(JSON.stringify(["shared-batch-v1",cfg.name,cfg.entry,targets,url,cfg.previous,cfg.nonce]))));
+ const cred=await navigator.credentials.get({publicKey:{
+  challenge:hash,rpId:cfg.rp,timeout:90000,userVerification:"required",
+  allowCredentials:[{type:"public-key",id:decode(cfg.id)}],
+  extensions:{prf:{eval:{first:decode(cfg.salt)}}}
+ }});
+ const derived=cred.getClientExtensionResults().prf?.results?.first;
+ if(!derived || derived.byteLength!==32)throw new Error("unsupported");
+ const proof={nonce:cfg.nonce,id:encode(cred.rawId),client:encode(cred.response.clientDataJSON),
+  auth:encode(cred.response.authenticatorData),signature:encode(cred.response.signature),targets,url};
+ if(targets.length)proof.key=encode(derived);
+ new Uint8Array(derived).fill(0);
+ return proof;
+}
+async function submitAction(removing){
+ if(finished||btn.disabled||(choosing&&!mode()))return;
+ const targets=sharing?(removing?[]:checkedValues("share")):(c.op==="add"?checkedValues("addShare"):[]);
+ const anyEnabled=sharing && c.recipients.some(r=>r.enabled);
+ if(sharing && !removing && !anyEnabled && targets.length===0){
+  msg.textContent="Select at least one assistant to share with.";return;
+ }
+ const url=(sharing||c.op==="add") && targets.length>0 && !c.fixed?$("destination").value.trim():"";
+ if((sharing||c.op==="add") && targets.length>0 && !c.fixed && !validUrl(url)){
+  msg.textContent="Enter a trusted HTTPS address without query parameters.";$("destination").focus();return;
+ }
+ if(writing && !$("account").hidden && !user.value.trim()){msg.textContent="Enter your username.";user.focus();return;}
+ if(writing && (!pw.value || new TextEncoder().encode(pw.value).length>pw.maxLength)){
+  msg.textContent="Enter a value within the length limit.";pw.focus();return;
+ }
+ const choice=choosing?(mode()==="resume"?c.resume:selected().actions[mode()]):null;
+ toggleAll(true);msg.textContent="";
+ try{
+  if(c.op==="setup" && !created){
+   const reg=await navigator.credentials.create({publicKey:{
+    challenge:decode(c.create),rp:{name:"Home Vault",id:c.rp},
+    user:{id:decode(c.vault),name:"Independent Home Vault",displayName:"Home Vault"},
+    pubKeyCredParams:[{type:"public-key",alg:-7}],
+    authenticatorSelection:{residentKey:"required",userVerification:"required"},
+    timeout:90000,attestation:"none",extensions:{prf:{}}
+   }});
+   const spki=reg.response.getPublicKey();
+   if(!spki || reg.response.getPublicKeyAlgorithm()!==-7)throw new Error("unsupported");
+   created={id:encode(reg.rawId),public:encode(spki)};
+   btn.textContent="Verify passkey";
+   msg.textContent="One more approval confirms that this passkey can unlock encrypted entries.";
+   return;
+  }
+  if(sharing){
+   const proof=await signBatch(c,targets,url);
+   finished=true;$("sharing").hidden=true;$("urlField").hidden=true;$("destinationInfo").hidden=true;btn.hidden=true;
+   msg.textContent="Updating sharing…";
+   const response=await fetch(location.pathname,{method:"POST",redirect:"error",credentials:"omit",
+    headers:{"Content-Type":"application/json"},cache:"no-store",body:JSON.stringify(proof)});
+   $("title").textContent=response.ok?"Done":"Action stopped";
+   $("detail").textContent=await response.text();msg.textContent="You can close this tab.";
+   return;
+  }
+  const cred=await navigator.credentials.get({publicKey:{
+    challenge:decode(choice||c.challenge),rpId:c.rp,timeout:90000,userVerification:"required",
+    allowCredentials:[{type:"public-key",id:decode(created?created.id:c.id)}],
+    extensions:{prf:{eval:{first:decode(c.salt)}}}
+  }});
+  const derived=cred.getClientExtensionResults().prf?.results?.first;
+  if(!derived || derived.byteLength!==32)throw new Error("unsupported");
+  const proof={nonce:c.nonce,id:encode(cred.rawId),client:encode(cred.response.clientDataJSON),
+   auth:encode(cred.response.authenticatorData),signature:encode(cred.response.signature)};
+  if(choosing)proof.choice=choice;
+  if(created){proof.public=created.public;proof.prf=true;}
+  else if(!choosing || mode()!=="remove")proof.key=encode(derived);
+  new Uint8Array(derived).fill(0);
+  if(writing){proof.kind=format();proof.password=pw.value;if(!$("account").hidden)proof.username=user.value;}
+  const shareAfter=c.op==="add" && targets.length>0;
+  if(shareAfter)proof.share_after=true;
+  user.value="";$("account").hidden=true;$("format").hidden=true;$("addShare").hidden=true;
+  pw.value="";$("field").hidden=true;$("permissions").hidden=true;$("urlField").hidden=true;$("destinationInfo").hidden=true;
+  if(!shareAfter){finished=true;btn.hidden=true;}
+  msg.textContent=shareAfter?"Saving entry…":"Checking approval…";
+  const response=await fetch(location.pathname,{method:"POST",redirect:"error",credentials:"omit",
+   headers:{"Content-Type":"application/json"},cache:"no-store",body:JSON.stringify(proof)});
+  if(shareAfter && response.ok){
+   const saved=await response.json();
+   $("title").textContent="Confirm sharing";
+   $("detail").textContent=saved.message+" Confirm with your passkey once more to enable ongoing access.";
+   btn.hidden=true;msg.textContent="Waiting for passkey confirmation…";
+   const shareProof=await signBatch(saved.share,targets,url);
+   finished=true;msg.textContent="Enabling sharing…";
+   const r2=await fetch(location.pathname,{method:"POST",redirect:"error",credentials:"omit",
+    headers:{"Content-Type":"application/json"},cache:"no-store",body:JSON.stringify(shareProof)});
+   $("title").textContent=r2.ok?"Done":"Saved, sharing not applied";
+   $("detail").textContent=await r2.text();msg.textContent="You can close this tab.";
+   return;
+  }
+  finished=true;btn.hidden=true;
+  $("title").textContent=response.ok?"Done":"Action stopped";
+  $("detail").textContent=await response.text();msg.textContent="You can close this tab.";
+ }catch(e){
+  user.value="";pw.value="";
+  msg.textContent=finished?"Connection interrupted. Check vault status before trying again.":
+   e.message==="unsupported"?"This passkey provider does not support encryption. No entry was saved.":"Approval did not complete. Try again in Safari.";
+ }finally{if(!finished)toggleAll(false);}
+};
+window.addEventListener("pagehide",()=>{user.value="";pw.value="";});
+</script>
+</html>

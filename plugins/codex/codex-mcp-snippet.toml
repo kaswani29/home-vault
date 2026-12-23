@@ -1,0 +1,8 @@
+# Add this to ~/.codex/config.toml to give Codex native Home Vault MCP access
+# (replace /Users/<you> with your home directory):
+
+[mcp_servers.home_vault]
+command = "/Users/<you>/.local/bin/home-vault-mcp"
+args = []
+startup_timeout_sec = 15
+tool_timeout_sec = 120

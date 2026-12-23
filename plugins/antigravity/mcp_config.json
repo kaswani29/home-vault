@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "home_vault": {
+      "command": "sh",
+      "args": ["${PLUGIN_ROOT}/bin/home-vault-mcp"]
+    }
+  }
+}
