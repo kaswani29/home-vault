@@ -91,22 +91,50 @@ def pidpath(pid):
     if ctypes.CDLL("/usr/lib/libproc.dylib").proc_pidpath(pid,buf,len(buf))<=0:raise ValueError()
     return Path(os.fsdecode(buf.value)).resolve()
 
+def _bridge_args_ok(v,exe,args):
+    head,sep,script=args.partition(" -IB ")
+    if not sep or not script:return False
+    if head!=exe:
+        try:
+            if Path(head).resolve()!=Path(exe).resolve():return False
+        except OSError:return False
+    if script in (str(BRIDGE),str(v.ROOT/"assistant_bridge.py")):return True
+    try:
+        resolved=Path(script).resolve()
+        if resolved==(v.ROOT/"assistant_bridge.py").resolve():return True
+        if BRIDGE.exists() and resolved==BRIDGE.resolve():return True
+    except OSError:return False
+    return False
+
+def _verify_signer(v,pid,parent,exe,path,team,identifier):
+    req='anchor apple generic and certificate leaf[subject.OU] = "'+team+'" and identifier "'+identifier+'"'
+    if subprocess.run(["/usr/bin/codesign","-v","-R="+req,str(path)],env=v.gate.ENV,timeout=6,
+                      stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL).returncode:return False
+    return v.gate.proc(pid)==(parent,exe) and pidpath(parent)==path
+
+FALLBACK_SIGNERS=(
+    ("codex",("codex",),"2DC432GLL2","codex"),
+    ("claude",None,"Q6L2SF6YDW","com.anthropic.claude-code"),
+    ("agy",("language_server","language_server_macos_arm","language_server_macos_x64"),"EQHXZ8M8AV","language_server"),
+    ("agy",("agy",),"EQHXZ8M8AV","cli"),
+)
+
 def app(v,pid):
     """Verify the bridge launch and actual signed parent. Ignore clientInfo, env and request identity."""
     try:
         parent,exe=v.gate.proc(pid)
         if exe!=v.gate.proc(os.getpid())[1]:return None
-        if v.gate.ps(pid,"args=")!=exe+" -IB "+str(BRIDGE):return None
+        if not _bridge_args_ok(v,exe,v.gate.ps(pid,"args=")):return None
         path=pidpath(parent)
         for who,candidates in SIGNERS.items():
             for target,team,identifier in candidates:
                 try:resolved=target.resolve()
                 except OSError:continue
                 if path!=resolved:continue
-                req='anchor apple generic and certificate leaf[subject.OU] = "'+team+'" and identifier "'+identifier+'"'
-                if subprocess.run(["/usr/bin/codesign","-v","-R="+req,str(path)],env=v.gate.ENV,timeout=6,
-                                  stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL).returncode:return None
-                if v.gate.proc(pid)==(parent,exe) and pidpath(parent)==path:return who
+                return who if _verify_signer(v,pid,parent,exe,path,team,identifier) else None
+        for who,basenames,team,identifier in FALLBACK_SIGNERS:
+            if basenames is not None and path.name not in basenames:continue
+            if _verify_signer(v,pid,parent,exe,path,team,identifier):return who
     except Exception: pass
     return None
 

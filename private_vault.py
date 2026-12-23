@@ -49,7 +49,16 @@ class Engine:
     def __getattr__(self,name):
         return globals()[name]
 V = Engine()
-HOME = ROOT / "private"
+def _default_home(root=ROOT):
+    env_dir = os.environ.get("HOME_VAULT_DATA_DIR", "").strip()
+    if env_dir:
+        return Path(env_dir).expanduser().resolve()
+    local = root / "private"
+    if str(root).startswith(("/private/tmp/", "/tmp/")) or local.exists():
+        return local
+    return Path.home() / "Library/Application Support/HomeVault/private"
+
+HOME = _default_home()
 DB = HOME / "vault.json"
 SOCK = HOME / "grant.sock"
 SERVICE = "xfinity"
@@ -91,6 +100,7 @@ def unique(pairs):
 
 
 def prepare():
+    HOME.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
     HOME.mkdir(mode=0o700, exist_ok=True)
     info = HOME.lstat()
     demand(stat.S_ISDIR(info.st_mode) and info.st_uid == os.getuid() and not info.st_mode & 0o077,

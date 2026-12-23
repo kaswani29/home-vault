@@ -1,0 +1,21 @@
+{
+  "name": "home-vault",
+  "version": "3.1.0",
+  "description": "Local encrypted secret broker for Claude Code, Codex, and Google Antigravity — save credentials once (Mac or iPhone) and reuse them across APIs, Chrome logins, CLI tools, and config files without exposing secrets in chat.",
+  "author": {
+    "name": "Krishna Aswani"
+  },
+  "homepage": "https://github.com/kaswani29/home-vault",
+  "repository": "https://github.com/kaswani29/home-vault",
+  "license": "MIT",
+  "mcpServers": "./.claude-plugin/mcp.json",
+  "keywords": [
+    "vault",
+    "secrets",
+    "credentials",
+    "passwords",
+    "mcp",
+    "security",
+    "macos"
+  ]
+}

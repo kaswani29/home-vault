@@ -1,0 +1,33 @@
+{
+  "$schema": "https://anthropic.com/claude-code/marketplace.schema.json",
+  "name": "home-vault",
+  "owner": {
+    "name": "Krishna Aswani"
+  },
+  "metadata": {
+    "description": "Local encrypted secret broker for Claude Code, OpenAI Codex, and Google Antigravity on macOS."
+  },
+  "plugins": [
+    {
+      "name": "home-vault",
+      "source": "./",
+      "description": "Save passwords, website logins, API tokens, and Wi-Fi secrets once (Mac or iPhone) and reuse them across HTTP/API calls, Chrome logins, local config files, and scoped CLI tools without exposing secrets in chat.",
+      "version": "3.1.0",
+      "author": {
+        "name": "Krishna Aswani"
+      },
+      "homepage": "https://github.com/kaswani29/home-vault",
+      "repository": "https://github.com/kaswani29/home-vault",
+      "license": "MIT",
+      "keywords": [
+        "vault",
+        "secrets",
+        "credentials",
+        "passwords",
+        "mcp",
+        "security"
+      ],
+      "category": "security"
+    }
+  ]
+}

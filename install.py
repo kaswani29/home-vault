@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Install Home Vault v3.0 for Google Antigravity, Claude Code, and OpenAI Codex on macOS."""
+"""Install Home Vault v3.1 for Google Antigravity, Claude Code, and OpenAI Codex on macOS."""
 import argparse
 import hashlib
 import os
@@ -148,7 +148,7 @@ def main() -> int:
     if before is not None:
         assert hashlib.sha256(db.read_bytes()).digest() == before, "Existing vault.json changed unexpectedly!"
         print("Existing vault.json preserved unchanged.")
-    print("Home Vault v3.0 installed cleanly.")
+    print("Home Vault v3.1 installed cleanly.")
     return 0
 
 

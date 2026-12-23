@@ -1,0 +1,20 @@
+{
+  "name": "home-vault",
+  "interface": {
+    "displayName": "Home Vault"
+  },
+  "plugins": [
+    {
+      "name": "home-vault",
+      "source": {
+        "source": "local",
+        "path": "./"
+      },
+      "policy": {
+        "installation": "AVAILABLE",
+        "authentication": "ON_INSTALL"
+      },
+      "category": "Security"
+    }
+  ]
+}

@@ -2,7 +2,47 @@
 
 Save a password, website login, API token, or Wi-Fi secret **once**—via an inline chat card, local Mac form, or remote iPhone Tailscale link—and let **Google Antigravity**, **Claude Code**, and **OpenAI Codex** reuse it going forward without pasting secrets into chat or fighting Apple Keychain popups.
 
-## Quick Start (macOS)
+All three agents share one encrypted local vault under `~/Library/Application Support/HomeVault/private/`.
+
+## Prerequisites (macOS)
+
+Home Vault requires Python 3.10+ with `cryptography`:
+
+```bash
+pip3 install cryptography
+```
+
+## 1-Click Marketplace Installs
+
+### Claude Code
+
+In Claude Code (2.1.275+), install in one command:
+
+```text
+/plugin install home-vault --marketplace kaswani29/home-vault
+```
+
+Or via the CLI:
+
+```bash
+claude plugin marketplace add kaswani29/home-vault
+claude plugin install home-vault@home-vault
+```
+
+### OpenAI Codex
+
+```bash
+codex plugin marketplace add kaswani29/home-vault
+codex plugin add home-vault@home-vault
+```
+
+### Google Antigravity
+
+Install directly from this repository (Antigravity loads `plugin.json`, `mcp_config.json`, `skills/`, `rules/`, and `assets/` from the repo root), or copy/clone it into `~/.gemini/config/plugins/home-vault/`.
+
+### All-in-One Local Installer (Optional)
+
+If you also want the standalone `home-vault` CLI in `~/.local/bin/` and want to wire up all three installed agents at once:
 
 ```bash
 git clone https://github.com/kaswani29/home-vault.git
@@ -10,11 +50,6 @@ cd home-vault
 pip3 install cryptography
 python3 install.py
 ```
-
-`install.py` installs the shared local MCP server (`~/.local/bin/home-vault-mcp`) and wires up all three agents automatically:
-- **Google Antigravity:** Installs `~/.gemini/config/plugins/home-vault/` (inline MCP App card + side-pane/sidebar Vault Manager + skill + rules).
-- **Claude Code:** Installs `~/.claude/plugins/home-vault/` and registers the `home-vault` user-scope MCP server (`claude mcp add -s user home-vault ~/.local/bin/home-vault-mcp`).
-- **OpenAI Codex:** Installs `~/.codex/skills/home-vault/SKILL.md` and adds `[mcp_servers.home_vault]` to `~/.codex/config.toml`.
 
 ## How It Works
 
@@ -31,7 +66,7 @@ python3 install.py
 
 ## Security Model & Honest Tradeoffs
 
-- **Encrypted at rest, no Apple Keychain popups:** Local secrets use per-entry AES-256-GCM keys (`0o600`) under `~/Library/Application Support/HomeVault/private/`.
+- **Encrypted at rest, no Apple Keychain popups:** Local secrets use per-entry AES-256-GCM keys (`0o600`) under `~/Library/Application Support/HomeVault/private/` (overrideable via `HOME_VAULT_DATA_DIR`).
 - **Signed client verification:** `home-vault-mcp` verifies the parent process's Apple code signature (`codesign`) for Google Antigravity (`EQHXZ8M8AV`), Claude Code (`Q6L2SF6YDW`), and OpenAI Codex (`2DC432GLL2`).
 - **Per-entry actions & default-deny hosts:** Every credential explicitly restricts which operations (`browser`, `http`, `cli`, `file`) and hostnames are allowed. Empty host lists deny HTTP and browser login by default. Inline metadata edits cannot widen hosts, actions, or recipients without re-entering the secret.
 - **Same-user boundary:** Both ciphertext and per-entry keys live under your macOS user account, so software or backups with read access to both can recover them. Prefer scoped API tokens and keep high-sensitivity accounts (banking, primary email) outside automated vaults.

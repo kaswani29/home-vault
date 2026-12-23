@@ -1,0 +1,36 @@
+#!/bin/sh
+set -eu
+
+SCRIPT_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+PLUGIN_DIR=$(CDPATH= cd -- "${SCRIPT_DIR}/.." && pwd)
+BRIDGE="${PLUGIN_DIR}/assistant_bridge.py"
+
+if [ ! -f "$BRIDGE" ]; then
+  if [ -x "${HOME}/.local/bin/home-vault-mcp" ]; then
+    exec "${HOME}/.local/bin/home-vault-mcp" "$@"
+  fi
+  echo "Home Vault error: assistant_bridge.py not found in ${PLUGIN_DIR}" >&2
+  exit 1
+fi
+
+PY=""
+for cand in \
+  "${HOME_VAULT_PYTHON:-}" \
+  /opt/homebrew/bin/python3 \
+  /usr/local/bin/python3 \
+  "$(command -v python3 2>/dev/null || true)" \
+  /usr/bin/python3
+do
+  [ -n "$cand" ] && [ -x "$cand" ] || continue
+  if "$cand" -IBc "import sys, cryptography; raise SystemExit(0 if sys.version_info >= (3, 10) else 1)" 2>/dev/null; then
+    PY="$cand"
+    break
+  fi
+done
+
+if [ -z "$PY" ]; then
+  echo "Home Vault requires Python 3.10+ with 'cryptography'. Install via: brew install python && pip3 install cryptography" >&2
+  exit 1
+fi
+
+exec "$PY" -IB "$BRIDGE" "$@"

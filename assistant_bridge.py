@@ -564,7 +564,7 @@ def respond(msg, session=SESSION):
             session.initialize(params)
             requested=params.get("protocolVersion")
             result=dict(protocolVersion=requested if requested in VERSIONS else VERSIONS[0],
-                capabilities={"tools":{},"resources":{}},serverInfo={"name":"home-vault","version":"3.0.0"})
+                capabilities={"tools":{},"resources":{}},serverInfo={"name":"home-vault","version":"3.1.0"})
         elif method=="ping":result={}
         elif method=="resources/list":
             result={"resources":[UI_RESOURCE]}

@@ -33,6 +33,41 @@ class Identity(unittest.TestCase):
                 verify.return_value.returncode = 1
                 self.assertIsNone(v.caps.app(v,123))
 
+    def test_self_contained_plugin_path_and_fallback_signers(self):
+        exe = "/opt/homebrew/bin/python3"
+        plugin_script = str(v.ROOT / "assistant_bridge.py")
+        with patch.object(v.gate, "proc", return_value=(22, exe)), patch.object(
+                v.gate, "ps", return_value=exe + " -IB " + plugin_script), patch.object(
+                v.caps, "pidpath", return_value=Path("/opt/homebrew/bin/codex")), patch.object(
+                v.caps.subprocess, "run") as verify:
+            verify.return_value.returncode = 0
+            self.assertEqual(v.caps.app(v, 123), "codex")
+            verify.return_value.returncode = 1
+            self.assertIsNone(v.caps.app(v, 123))
+        # Reject extra arguments or non-bridge scripts
+        with patch.object(v.gate, "proc", return_value=(22, exe)), patch.object(
+                v.gate, "ps", return_value=exe + " -IB " + plugin_script + " --extra"), patch.object(
+                v.caps, "pidpath", return_value=Path("/opt/homebrew/bin/codex")), patch.object(
+                v.caps.subprocess, "run") as verify:
+            verify.return_value.returncode = 0
+            self.assertIsNone(v.caps.app(v, 123))
+
+    def test_shared_vault_data_dir_resolution(self):
+        with tempfile.TemporaryDirectory(dir="/private/tmp") as td:
+            tmp = Path(td)
+            with patch.dict(os.environ, {}, clear=False):
+                os.environ.pop("HOME_VAULT_DATA_DIR", None)
+                # /private/tmp test roots stay isolated in <root>/private
+                self.assertEqual(v._default_home(tmp), tmp / "private")
+                # Non-tmp plugin install root without local private/ uses shared Application Support dir
+                fake_plugin = Path("/Users/example/.claude/plugins/cache/home-vault")
+                self.assertEqual(
+                    v._default_home(fake_plugin),
+                    Path.home() / "Library/Application Support/HomeVault/private",
+                )
+            with patch.dict(os.environ, {"HOME_VAULT_DATA_DIR": str(tmp / "custom")}):
+                self.assertEqual(v._default_home(tmp), (tmp / "custom").resolve())
+
 
 class Core(unittest.TestCase):
     def setUp(self):
@@ -213,7 +248,7 @@ class Core(unittest.TestCase):
         self.assertFalse(any("app_" in t["name"] for t in self.rpc("tools/list")["result"]["tools"]))
         self.assertTrue(self.tool("app_lock")["isError"])
         init = self.apps()
-        self.assertEqual(init["serverInfo"]["version"], "3.0.0")
+        self.assertEqual(init["serverInfo"]["version"], "3.1.0")
         self.assertEqual(init["capabilities"], {"tools":{}, "resources":{}})
         tools = {t["name"]:t for t in self.rpc("tools/list")["result"]["tools"]}
         for name in ("list","save","lock","delete","phone_link","status"):
