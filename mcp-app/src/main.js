@@ -101,6 +101,7 @@ async function refreshList() {
     const data = await callAppTool("home_vault_app_list", {});
     state.entries = Array.isArray(data.local) ? data.local : [];
     state.passkeyEntries = Array.isArray(data.passkey) ? data.passkey : [];
+    state.ram = data.ram || null;
     if (typeof data.lock_gen === "number") state.lockGen = data.lock_gen;
   } catch (err) {
     state.error = err.message;
@@ -439,11 +440,97 @@ function renderDoneView() {
   );
 }
 
+async function triggerRamUnlock(action, mode) {
+  state.busy = true;
+  state.error = "";
+  render();
+  try {
+    const res = await callAppTool("home_vault_app_unlock", { action, mode });
+    if (res.already_unlocked) {
+      await refreshList();
+      return;
+    }
+    state.ramLink = { action, mode, url: res.url, request_id: res.request_id, status: "pending" };
+    stopPoll();
+    if (res.request_id) {
+      pollTimer = setInterval(async () => {
+        try {
+          const st = await callAppTool("home_vault_app_status", { request_id: res.request_id });
+          if (st.status !== "pending") {
+            stopPoll();
+            state.ramLink = null;
+            await refreshList();
+          }
+        } catch {}
+      }, 1500);
+    }
+  } catch (e) {
+    state.error = e.message;
+  } finally {
+    state.busy = false;
+    render();
+  }
+}
+
+function renderRamBanner() {
+  const ram = state.ram;
+  if (!ram) return null;
+  const link = state.ramLink;
+  if (link) {
+    return el("div", { class: "hv-link-box" },
+      el("div", { class: "hv-section-title" }, link.mode === "phone" ? "Open on your iPhone (Tailscale)" : "Complete in your Mac browser"),
+      el("code", {}, link.url),
+      el("div", { class: "hv-actions" },
+        el("button", { type: "button", class: "hv-btn-primary hv-btn-xs", onClick: () => navigator.clipboard?.writeText(link.url).catch(() => {}) }, "Copy link"),
+        el("button", { type: "button", class: "hv-btn-ghost hv-btn-xs", onClick: () => { stopPoll(); state.ramLink = null; refreshList(); } }, "Done / Refresh")
+      )
+    );
+  }
+  if (!ram.sealed) {
+    return el("div", { class: "hv-row" },
+      el("div", { class: "hv-row-main" },
+        el("div", { class: "hv-row-name" }, "Encryption", el("span", { class: "hv-badge" }, "Disk keys")),
+        el("div", { class: "hv-row-meta" }, "Upgrade to RAM-only mode so zero key files stay on disk.")
+      ),
+      el("div", { class: "hv-row-btns" },
+        el("button", { type: "button", class: "hv-btn-primary hv-btn-xs", disabled: state.busy, onClick: () => triggerRamUnlock("setup", "local") }, "Enable (Touch ID)"),
+        el("button", { type: "button", class: "hv-btn-ghost hv-btn-xs", disabled: state.busy, onClick: () => triggerRamUnlock("setup", "phone") }, "iPhone")
+      )
+    );
+  }
+  if (!ram.unlocked) {
+    return el("div", { class: "hv-row" },
+      el("div", { class: "hv-row-main" },
+        el("div", { class: "hv-row-name" }, "RAM-Only Vault", el("span", { class: "hv-badge warn" }, "Locked")),
+        el("div", { class: "hv-row-meta" }, "Zero keys on disk. Unlock once per reboot.")
+      ),
+      el("div", { class: "hv-row-btns" },
+        el("button", { type: "button", class: "hv-btn-primary hv-btn-xs", disabled: state.busy, onClick: () => triggerRamUnlock("unlock", "local") }, "Unlock (Mac)"),
+        el("button", { type: "button", class: "hv-btn-ghost hv-btn-xs", disabled: state.busy, onClick: () => triggerRamUnlock("unlock", "phone") }, "iPhone")
+      )
+    );
+  }
+  return el("div", { class: "hv-row" },
+    el("div", { class: "hv-row-main" },
+      el("div", { class: "hv-row-name" }, "RAM-Only Vault", el("span", { class: "hv-badge ok" }, "Unlocked")),
+      el("div", { class: "hv-row-meta" }, `Master key in RAM only · ${(ram.slots || []).length} unlock method(s)`)
+    ),
+    el("div", { class: "hv-row-btns" },
+      el("button", { type: "button", class: "hv-btn-ghost hv-btn-xs", disabled: state.busy, onClick: () => triggerRamUnlock("add-device", "phone") }, "+ iPhone"),
+      el("button", { type: "button", class: "hv-btn-ghost hv-btn-xs", disabled: state.busy, onClick: async () => {
+        try { await callAppTool("home_vault_app_lock_session", {}); await refreshList(); }
+        catch (e) { state.error = e.message; render(); }
+      } }, "Lock RAM")
+    )
+  );
+}
+
 function renderManageView() {
   const allLocal = state.entries;
   const allPasskey = state.passkeyEntries;
   return el("div", { class: "hv-card" },
     renderHeader(`${allLocal.length + allPasskey.length} saved credential${allLocal.length + allPasskey.length === 1 ? "" : "s"}`),
+    renderRamBanner(),
     state.error ? el("div", { class: "hv-error" }, state.error) : null,
     allLocal.length === 0 && allPasskey.length === 0
       ? el("p", { class: "hv-note" }, "No credentials saved yet. Click '+ Add secret' or ask an agent to save one.")

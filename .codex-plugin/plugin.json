@@ -1,6 +1,6 @@
 {
   "name": "home-vault",
-  "version": "3.1.0",
+  "version": "3.2.0",
   "description": "Local encrypted secret broker for OpenAI Codex, Claude Code, and Google Antigravity — save credentials once (Mac or iPhone) and reuse them across HTTP/API calls, Chrome logins, local config files, and scoped CLI tools without exposing secrets in chat.",
   "author": {
     "name": "Krishna Aswani"

@@ -196,10 +196,13 @@ def _decrypt_entry(v, name, caller, action):
         hosts = rec.get("hosts", [])
         if action in ("http", "browser"):
             v.demand(hosts, "Add allowed hosts before using this secret.")
-        key = v.raw(v.caps.read(v, v.HOME / ("local-" + rec["token"] + ".key"), None), 32)
         blob = v.raw(rec["blob"])
         aad = _aad(name, rec["kind"], rec["auth"], rec.get("header_name", ""), hosts)
-        plain = v.AESGCM(key).decrypt(blob[:12], blob[12:], aad)
+        if rec.get("sealed") or v.ram_session.is_sealed(v):
+            plain = v.ram_session.unseal_entry(v, name, rec["token"], blob, aad)
+        else:
+            key = v.raw(v.caps.read(v, v.HOME / ("local-" + rec["token"] + ".key"), None), 32)
+            plain = v.AESGCM(key).decrypt(blob[:12], blob[12:], aad)
     if rec["kind"] == "login" or rec["auth"] == "basic":
         user, secret = json.loads(plain)
     else:
@@ -231,19 +234,26 @@ def put_secret(v, name, *, kind, auth, secret, username="", header_name="", host
     payload = v.encode([username, secret]) if (kind == "login" or auth == "basic") else secret.encode()
     # raw() accepts at most 16384 base64url characters, including IV and tag.
     v.demand(len(payload) + 12 + 16 <= 12288, "Encoded entry too large. No change.")
-    key = secrets.token_bytes(32)
-    nonce = secrets.token_bytes(12)
     aad = _aad(name, kind, auth, header_name, host_list)
-    wrapped = nonce + v.AESGCM(key).encrypt(nonce, payload, aad)
     token = secrets.token_hex(16)
-    keyfile = v.HOME / ("local-" + token + ".key")
+    sealed = v.ram_session.is_sealed(v)
+    if sealed:
+        wrapped = v.ram_session.seal_entry(v, name, token, payload, aad)
+        key = None
+        keyfile = None
+    else:
+        key = secrets.token_bytes(32)
+        nonce = secrets.token_bytes(12)
+        wrapped = nonce + v.AESGCM(key).encrypt(nonce, payload, aad)
+        keyfile = v.HOME / ("local-" + token + ".key")
     with v.exclusive():
         data = state(v)
         _, rev = _version(v, name, data.get(name), expected_lock_gen, expected_rev)
         if verify:
             verify()
-        v.caps.save(v, keyfile, v.b64(key))
-        data[name] = {
+        if not sealed:
+            v.caps.save(v, keyfile, v.b64(key))
+        row = {
             "kind": kind,
             "actions": actions,
             "rev": rev + 1,
@@ -258,10 +268,14 @@ def put_secret(v, name, *, kind, auth, secret, username="", header_name="", host
             "consecutive_401": 0,
             "updated_at": int(time.time()),
         }
+        if sealed:
+            row["sealed"] = True
+        data[name] = row
         try:
             save_state(v, data)
         except Exception:
-            keyfile.unlink(missing_ok=True)
+            if keyfile is not None:
+                keyfile.unlink(missing_ok=True)
             raise
         cleanup(v)
     return data[name]
@@ -284,13 +298,18 @@ def update_metadata(v, name, *, hosts=None, recipients=None, note=None, unpause=
         new_note = note.strip() if note is not None else rec.get("note", "")
         rec["rev"] += 1
         if new_hosts != rec["hosts"]:
-            old_key = v.raw(v.caps.read(v, v.HOME / ("local-" + rec["token"] + ".key"), None), 32)
             old_blob = v.raw(rec["blob"])
             old_aad = _aad(name, rec["kind"], rec["auth"], rec.get("header_name", ""), rec["hosts"])
-            plain = v.AESGCM(old_key).decrypt(old_blob[:12], old_blob[12:], old_aad)
-            nonce = secrets.token_bytes(12)
             new_aad = _aad(name, rec["kind"], rec["auth"], rec.get("header_name", ""), new_hosts)
-            rec["blob"] = v.b64(nonce + v.AESGCM(old_key).encrypt(nonce, plain, new_aad))
+            if rec.get("sealed") or v.ram_session.is_sealed(v):
+                plain = v.ram_session.unseal_entry(v, name, rec["token"], old_blob, old_aad)
+                rec["blob"] = v.b64(v.ram_session.seal_entry(v, name, rec["token"], plain, new_aad))
+                rec["sealed"] = True
+            else:
+                old_key = v.raw(v.caps.read(v, v.HOME / ("local-" + rec["token"] + ".key"), None), 32)
+                plain = v.AESGCM(old_key).decrypt(old_blob[:12], old_blob[12:], old_aad)
+                nonce = secrets.token_bytes(12)
+                rec["blob"] = v.b64(nonce + v.AESGCM(old_key).encrypt(nonce, plain, new_aad))
             rec["hosts"] = new_hosts
         rec["recipients"] = new_recips
         rec["note"] = new_note

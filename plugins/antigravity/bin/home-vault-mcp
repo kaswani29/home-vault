@@ -21,7 +21,8 @@ for cand in \
   "$(command -v python3 2>/dev/null || true)" \
   /usr/bin/python3
 do
-  [ -n "$cand" ] && [ -x "$cand" ] || continue
+  case "$cand" in /*) ;; *) continue ;; esac
+  [ -x "$cand" ] || continue
   if "$cand" -IBc "import sys, cryptography; raise SystemExit(0 if sys.version_info >= (3, 10) else 1)" 2>/dev/null; then
     PY="$cand"
     break

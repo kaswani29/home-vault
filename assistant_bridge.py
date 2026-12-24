@@ -107,10 +107,16 @@ def save_fields(*names):
 
 
 STATUS_SCHEMA = schema({"request_id":REQUEST_ID}, "request_id")
+UNLOCK_SCHEMA = schema({
+    "action":{"type":"string","enum":["auto","unlock","setup","add-device"]},
+    "mode":{"type":"string","enum":["local","phone"]},
+})
 RECIPIENTS = {"type":"array","items":{"type":"string","enum":[*caps.APPS,"local"]}}
 APP_SCHEMAS = {
     "home_vault_app_list": EMPTY,
     "home_vault_app_lock": EMPTY,
+    "home_vault_app_lock_session": EMPTY,
+    "home_vault_app_unlock": UNLOCK_SCHEMA,
     "home_vault_app_delete": SHARE,
     "home_vault_app_status": STATUS_SCHEMA,
     "home_vault_app_phone_link": schema(dict(save_fields("name","kind","actions","reason"),hosts=HOSTS,recipients=RECIPIENTS), "name"),
@@ -124,6 +130,7 @@ FIND_SCHEMA = schema(dict(save_fields("host"), query={"type":"string","maxLength
 SERVICE_TOOLS={"home_vault_permission","home_vault_request","home_vault_check"}
 READ_ONLY={"readOnlyHint":True,"destructiveHint":False,"idempotentHint":True,"openWorldHint":False}
 TOOLS=[
+    dict(name="home_vault_unlock",description="Unlock Home Vault in RAM (using Mac Touch ID / Passkey, iPhone Face ID Passkey with mode='phone', or Master Passphrase), enable RAM-only sealed encryption (action='setup'), or enroll another device passkey (action='add-device').",inputSchema=UNLOCK_SCHEMA),
     dict(name="home_vault_save",description="Ask the user to enter and save a password, website login, Wi-Fi password, or API token in Home Vault. Uses the inline app or a local Mac form, or an iPhone link with mode='phone'. Never ask for secrets in chat.",inputSchema=SAVE_SCHEMA,_meta=UI_META),
     dict(name="home_vault_manage",description="Open Home Vault to review and manage saved entries.",inputSchema=EMPTY,annotations=READ_ONLY,
          _meta={**UI_META,"com.google.antigravity/ui":{"entrypoints":[
@@ -186,10 +193,13 @@ def valid_fields(spec, args):
 
 def _spawn_link(flag,payload_arg,timeout=32):
     read,write=os.pipe()
+    child_env=dict(v.transport.ENV)
+    if "HOME_VAULT_DATA_DIR" in os.environ:
+        child_env["HOME_VAULT_DATA_DIR"]=os.environ["HOME_VAULT_DATA_DIR"]
     try:
         try:
             worker=subprocess.Popen([sys.executable,"-IB",str(Path(__file__).resolve()),flag,payload_arg,str(write)],
-                pass_fds=(write,),env=v.transport.ENV,cwd="/private/tmp",start_new_session=True,
+                pass_fds=(write,),env=child_env,cwd="/private/tmp",start_new_session=True,
                 stdin=subprocess.DEVNULL,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
             children[:]=[p for p in children if p.poll() is None]+[worker]
         finally:os.close(write)
@@ -247,6 +257,52 @@ def save_prompt(opts, *, inline=False, prompts=None):
         raise
     config["url"] = url
     return structured(config, text)
+
+
+def unlock_prompt(opts):
+    action = opts.get("action", "auto")
+    phone = opts.get("mode", "local") == "phone"
+    st = v.ram_session.status(v.V)
+    if action == "auto":
+        action = "unlock" if st["sealed"] else "setup"
+    if action == "unlock" and st["sealed"] and st["unlocked"]:
+        return structured({"sealed": True, "unlocked": True, "already_unlocked": True},
+                          "Home Vault is already unlocked in RAM.")
+    if action == "unlock" and not st["sealed"]:
+        return error("RAM-only sealed mode is not enabled yet. Call home_vault_unlock with action='setup' to enable it.")
+    if action == "setup" and st["sealed"]:
+        return error("RAM-only sealed mode is already enabled.")
+    if action == "add-device" and (not st["sealed"] or not st["unlocked"]):
+        return error("Unlock the RAM-only vault before adding another passkey device.")
+    rid = v.local_vault.new_request(v.V, {"name": "vault", "lock_gen": v.local_vault.lock_gen(v.V), "rev": 0})
+    payload = json.dumps({"action": action, "request_id": rid}, separators=(",", ":"))
+    url, err = _spawn_link("--unlock-phone" if phone else "--unlock-local", payload, timeout=32 if phone else 12)
+    if err:
+        v.local_vault.finish_request(v.V, rid, "cancelled")
+        return error(err)
+    if phone:
+        text = f"Private iPhone {action} link (expires in 10 minutes). Open on your iPhone — never visit it from the Mac: {url}"
+    else:
+        v.demand(url.startswith("http://localhost:"))
+        text = f"Opened Home Vault {action} page on your Mac (Touch ID / Passkey or Passphrase): {url}"
+    return structured({"action": action, "mode": "phone" if phone else "local", "url": url, "request_id": rid}, text)
+
+
+def unlock_worker(raw_opts, fd, *, phone):
+    opts = json.loads(raw_opts, object_pairs_hook=v.unique)
+    action = opts.get("action", "auto")
+    rid = opts.get("request_id")
+    who = caps.app(v, os.getppid())
+    v.demand(who in caps.APPS)
+    def announce(url):
+        os.write(fd, url.encode())
+        os.close(fd)
+    v.prepare()
+    if phone:
+        op_map = {"unlock": "unlock-ram", "setup": "seal-ram", "add-device": "add-passkey-ram"}
+        v.phone(op_map[action], "vault", who, announce, request_id=rid)
+    else:
+        v.ram_session.serve_local_unlock(v.V, action=action, announce=announce, request_id=rid)
 
 
 def approve(name,fd):
@@ -310,7 +366,7 @@ def app_entries(session):
                                     recipients=sorted(shares.get(name, {}))))
         meta = lv._meta(v.V)
         session.deleted = meta.get("deleted", {})
-        return {"local":local, "passkey":passkey, "lock_gen":meta["lock_gen"]}
+        return {"local":local, "passkey":passkey, "lock_gen":meta["lock_gen"], "ram":v.ram_session.status(v.V)}
 
 
 class Session:
@@ -333,7 +389,12 @@ class Session:
             v.lock_vault()
             self.prompts.clear()
             self.deleted.clear()
-            return structured(dict(locked=True, lock_gen=lv.lock_gen(v.V)))
+            return structured(dict(locked=True, lock_gen=lv.lock_gen(v.V), ram=v.ram_session.status(v.V)))
+        if method == "home_vault_app_lock_session":
+            v.ram_session.lock(v.V)
+            return structured(dict(locked=True, ram=v.ram_session.status(v.V)))
+        if method == "home_vault_app_unlock":
+            return unlock_prompt(args)
         if method == "home_vault_app_delete":
             if not lv.delete_secret(v.V, args["name"]):
                 return error("No local entry for that label.")
@@ -369,12 +430,13 @@ SESSION = Session()
 def call(method,args, *, session=None):
     if not isinstance(args,dict):return error("Invalid arguments.")
     if method in APP_SCHEMAS or method in ("home_vault_save", "home_vault_manage",
-                                         "home_vault_find", "home_vault_request_status"):
+                                         "home_vault_find", "home_vault_request_status", "home_vault_unlock"):
         if method in APP_SCHEMAS and not (session and session.apps):
             return error("App-only tool. No access.")
         spec = APP_SCHEMAS.get(method) or {
             "home_vault_save": SAVE_SCHEMA, "home_vault_manage": EMPTY,
-            "home_vault_find": FIND_SCHEMA, "home_vault_request_status": STATUS_SCHEMA}[method]
+            "home_vault_find": FIND_SCHEMA, "home_vault_request_status": STATUS_SCHEMA,
+            "home_vault_unlock": UNLOCK_SCHEMA}[method]
         if not valid_fields(spec, args):
             return error("Invalid arguments.")
         who = caps.app(v, os.getpid())
@@ -384,6 +446,8 @@ def call(method,args, *, session=None):
         lv = v.local_vault
         if method in APP_SCHEMAS:
             return session.app_call(method, args)
+        if method == "home_vault_unlock":
+            return unlock_prompt(args)
         if method == "home_vault_find":
             return structured({"entries":lv.find_entries(v.V, who, **args)})
         if method == "home_vault_request_status":
@@ -421,6 +485,11 @@ def call(method,args, *, session=None):
                     lines.append(name+" · "+st+" · ongoing")
                 else:
                     lines.append(name+" · not shared")
+        if hasattr(v, "ram_session"):
+            ram_st = v.ram_session.status(v.V)
+            if ram_st.get("sealed"):
+                lines.append("RAM-only vault · " + ("unlocked" if ram_st.get("unlocked") else "locked") +
+                             f" · {len(ram_st.get('slots', []))} unlock method(s)")
         return "\n".join(lines) if lines else "No saved entries."
     if method=="home_vault_http":
         allowed_keys={"name","url","method","headers","body","timeout"}
@@ -564,7 +633,7 @@ def respond(msg, session=SESSION):
             session.initialize(params)
             requested=params.get("protocolVersion")
             result=dict(protocolVersion=requested if requested in VERSIONS else VERSIONS[0],
-                capabilities={"tools":{},"resources":{}},serverInfo={"name":"home-vault","version":"3.1.0"})
+                capabilities={"tools":{},"resources":{}},serverInfo={"name":"home-vault","version":"3.2.0"})
         elif method=="ping":result={}
         elif method=="resources/list":
             result={"resources":[UI_RESOURCE]}
@@ -616,4 +685,6 @@ if __name__=="__main__":
         elif len(sys.argv)==4 and sys.argv[1]=="--approve":approve(sys.argv[2],int(sys.argv[3]))
         elif len(sys.argv)==4 and sys.argv[1]=="--save-phone":save_worker(sys.argv[2],int(sys.argv[3]),phone=True)
         elif len(sys.argv)==4 and sys.argv[1]=="--save-local":save_worker(sys.argv[2],int(sys.argv[3]),phone=False)
+        elif len(sys.argv)==4 and sys.argv[1]=="--unlock-phone":unlock_worker(sys.argv[2],int(sys.argv[3]),phone=True)
+        elif len(sys.argv)==4 and sys.argv[1]=="--unlock-local":unlock_worker(sys.argv[2],int(sys.argv[3]),phone=False)
     except (Exception,KeyboardInterrupt):sys.exit(1)

@@ -45,6 +45,9 @@ spec.loader.exec_module(sharing)
 spec=importlib.util.spec_from_file_location("local_vault",ROOT/"local_vault.py")
 local_vault=importlib.util.module_from_spec(spec)
 spec.loader.exec_module(local_vault)
+spec=importlib.util.spec_from_file_location("ram_session",ROOT/"ram_session.py")
+ram_session=importlib.util.module_from_spec(spec)
+spec.loader.exec_module(ram_session)
 class Engine:
     def __getattr__(self,name):
         return globals()[name]
@@ -68,7 +71,8 @@ home-vault private http NAME METHOD URL [--header K:V] [--body TEXT] [--timeout 
 home-vault private inject NAME FILE PLACEHOLDER [--user-placeholder U] [--encoding raw|json|env|url]
 home-vault private exec NAME ENV_VAR [--user-env U] [--cwd DIR] [--timeout N] -- CMD [ARGS...]
 home-vault private browser-login NAME [--url URL] [--no-submit] [--overwrite-user]
-home-vault private status | list | status NAME | shared | share NAME | run NAME | unshare NAME | delete NAME | lock"""
+home-vault private seal [--phone] [--no-open] | unlock [--phone] [--no-open] | add-passkey [--phone] [--no-open]
+home-vault private status | list | status NAME | shared | share NAME | run NAME | unshare NAME | delete NAME | lock-session | lock"""
 BAD = "Invalid or expired approval. No change."
 CORRUPT = "Vault integrity check failed. No change."
 
@@ -267,6 +271,8 @@ def allowed(op,name,db):
 
 
 def perform(s,proof):
+    if s.op in ("unlock-ram", "seal-ram", "add-passkey-ram"):
+        return ram_session.submit_unlock_form(V, s.config, proof)
     if s.op == "save":
         def verify():
             # Called under the local write lock, so enrollment cannot race a save.
@@ -338,12 +344,18 @@ class Link(transport.Local):
         self.success = False
         self.lock_gen = local_vault.lock_gen(V)
         db = load()
-        if op != "save":
+        if op not in ("save", "unlock-ram", "seal-ram", "add-passkey-ram"):
             allowed(op,name,db)
         self.before = hashlib.sha256(encode(db)).digest()
         rp = self.host.split(":")[0]
-        if db:
+        if db and op not in ("unlock-ram", "seal-ram", "add-passkey-ram"):
             demand(db["rp"]==rp,"The original private hostname is required.")
+        if op in ("unlock-ram", "seal-ram", "add-passkey-ram"):
+            ram_action = {"unlock-ram": "unlock", "seal-ram": "setup", "add-passkey-ram": "add-device"}[op]
+            self.config = ram_session.unlock_config(V, action=ram_action, rp_id=rp, origin=self.origin, phone=True, device_label="iPhone Passkey")
+            self.nonce = self.config["nonce"]
+            self.request_id = opts.get("request_id")
+            return
         if op == "save":
             self.config = local_vault.form_config(V, name, self.nonce, caps.APPS.get(requester, ""), **opts)
             self.config.update(phone=True, rp=rp, id=db["credential"] if db else None,
@@ -408,7 +420,12 @@ class Page(transport.Page):
         if not self.allowed():
             return self.answer(403,"Private link unavailable.")
         nonce = secrets.token_hex(24)
-        template = "local_save.html" if self.server.op == "save" else "private_v2.html"
+        if self.server.op == "save":
+            template = "local_save.html"
+        elif self.server.op in ("unlock-ram", "seal-ram", "add-passkey-ram"):
+            template = "unlock.html"
+        else:
+            template = "private_v2.html"
         page = (ROOT/template).read_text().replace("@NONCE@",nonce)
         config = encode(self.server.config).decode().replace("<",r"\u003c")
         self.answer(200,page.replace("@CONFIG@",config),nonce)
@@ -665,13 +682,15 @@ def phone(op,name,requester=None,announce=None,**opts):
     if op=="permissions" or (op=="check" and name==SERVICE):
         demand(gate.current(op),gate.DENIED)
     with exclusive("phone"):
-        if op != "save":
+        if op not in ("save", "unlock-ram", "seal-ram", "add-passkey-ram"):
             allowed(op,name,load())
         if requester is not None:
-            demand(requester in caps.APPS and op in ("agents","share","add","save"))
+            demand(requester in caps.APPS and op in ("agents","share","add","save","unlock-ram","seal-ram","add-passkey-ram"))
         server=transport.serve(op,name,lambda *args:Link(*args,requester=requester,**opts),announce)
         if op == "save" and not server.used:
             local_vault.finish_request(V, server.request_id, "cancelled" if server.active() else "expired")
+        if op in ("unlock-ram", "seal-ram", "add-passkey-ram") and getattr(server, "request_id", None):
+            local_vault.finish_request(V, server.request_id, "saved" if server.success else ("cancelled" if server.used else "expired"))
     if server.success and server.agent:
         caps.start(V,server.agent)
     if server.success and server.grant:
@@ -726,6 +745,7 @@ def lock_vault():
         for name in caps.SERVICES:
             if caps.path(V,name).exists(): caps.save(V,caps.path(V,name),{})
         local_vault.clear_access(V)
+    ram_session.lock(V)
     caps.lock(V)
     demand(local("lock")=="locked","Lock unconfirmed. Check status.")
 
@@ -865,6 +885,22 @@ def main(args):
             print("Ongoing shares")
             for row in shared_rows:print(row)
         return 0
+    if args[0] in ("unlock", "seal", "add-passkey"):
+        use_phone = "--phone" in args[1:]
+        no_open = "--no-open" in args[1:]
+        extra = [a for a in args[1:] if a not in ("--phone", "--no-open")]
+        demand(not extra, "Unknown option: " + " ".join(extra))
+        if use_phone:
+            op_map = {"unlock": "unlock-ram", "seal": "seal-ram", "add-passkey": "add-passkey-ram"}
+            return phone(op_map[args[0]], "vault")
+        act_map = {"unlock": "unlock", "seal": "setup", "add-passkey": "add-device"}
+        ok_flag, msg = ram_session.serve_local_unlock(V, action=act_map[args[0]], open_browser=not no_open)
+        print(msg)
+        return 0 if ok_flag else 1
+    if args==["lock-session"]:
+        ram_session.lock(V)
+        print("RAM session locked. Master key wiped from memory.")
+        return 0
     if args==["lock"]:
         lock_vault()
         print("Independent vault locked.")
@@ -872,8 +908,12 @@ def main(args):
     if args in (["status"],["list"]) or (len(args)==2 and args[0]=="status" and transport.NAME.fullmatch(args[1])):
         db=load()
         local_rows=local_vault.list_entries(V)
+        ram_st=ram_session.status(V)
+        if len(args)==1 and ram_st["sealed"]:
+            print("RAM-only vault · "+("unlocked" if ram_st["unlocked"] else "locked")+" · "+str(len(ram_st["slots"]))+" unlock method(s)")
         if db is None and not local_rows:
-            print("Independent vault not set up. No entries.")
+            if not ram_st["sealed"]:
+                print("Independent vault not set up. No entries.")
             return 0
         if db is not None:
             names=[args[1]] if len(args)==2 else None

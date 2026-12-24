@@ -248,7 +248,7 @@ class Core(unittest.TestCase):
         self.assertFalse(any("app_" in t["name"] for t in self.rpc("tools/list")["result"]["tools"]))
         self.assertTrue(self.tool("app_lock")["isError"])
         init = self.apps()
-        self.assertEqual(init["serverInfo"]["version"], "3.1.0")
+        self.assertEqual(init["serverInfo"]["version"], "3.2.0")
         self.assertEqual(init["capabilities"], {"tools":{}, "resources":{}})
         tools = {t["name"]:t for t in self.rpc("tools/list")["result"]["tools"]}
         for name in ("list","save","lock","delete","phone_link","status"):

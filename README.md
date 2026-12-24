@@ -66,17 +66,22 @@ python3 install.py
 
 ## Security Model & Honest Tradeoffs
 
-- **Encrypted at rest, no Apple Keychain popups:** Local secrets use per-entry AES-256-GCM keys (`0o600`) under `~/Library/Application Support/HomeVault/private/` (overrideable via `HOME_VAULT_DATA_DIR`).
+- **RAM-only encrypted mode (Touch ID / iPhone Face ID Passkey + Passphrase — zero keys on disk):**
+  - Enable via `home_vault_unlock(action="setup")`, the **Enable (Touch ID)** button in the Antigravity Home Vault manager, or `home-vault private seal` (`--phone` for iPhone).
+  - Generates a random 256-bit Master Key (`MK`) wrapped only by **WebAuthn PRF Passkeys** (Mac Touch ID on `localhost` / iPhone Face ID over Tailscale HTTPS) and/or an **`scrypt` Master Passphrase** (`N=2^17`), re-encrypts all existing entries under per-entry HMAC-SHA256 subkeys, and **deletes every `local-*.key` file from disk**.
+  - When unlocked, `MK` lives **only in RAM** inside a detached background daemon (`RLIMIT_CORE=0`, `session.sock` `0o600`) that never exports `MK` and checks `LOCAL_PEERPID` + Apple `codesign` on every request. Unlock **once per reboot** (1 Touch ID / Face ID tap), then zero prompts until reboot or `Lock RAM`.
+  - When locked (or in backups / copied files), the vault on disk is undecryptable ciphertext.
+- **Zero-friction default mode:** Before enabling RAM-only mode, local entries use per-entry AES-256-GCM keys (`0o600`) under `~/Library/Application Support/HomeVault/private/` (overrideable via `HOME_VAULT_DATA_DIR`).
 - **Signed client verification:** `home-vault-mcp` verifies the parent process's Apple code signature (`codesign`) for Google Antigravity (`EQHXZ8M8AV`), Claude Code (`Q6L2SF6YDW`), and OpenAI Codex (`2DC432GLL2`).
 - **Per-entry actions & default-deny hosts:** Every credential explicitly restricts which operations (`browser`, `http`, `cli`, `file`) and hostnames are allowed. Empty host lists deny HTTP and browser login by default. Inline metadata edits cannot widen hosts, actions, or recipients without re-entering the secret.
-- **Same-user boundary:** Both ciphertext and per-entry keys live under your macOS user account, so software or backups with read access to both can recover them. Prefer scoped API tokens and keep high-sensitivity accounts (banking, primary email) outside automated vaults.
+- **Same-user boundary:** While unlocked (or in default disk-key mode), a compromised unsandboxed process running as your macOS user shares your OS privilege level. Prefer RAM-only sealed mode, scoped API tokens, and keep high-sensitivity accounts (banking, primary email) outside automated vaults.
 - **`file` and `cli` actions:** File injection writes plaintext to the target file, and CLI execution exposes the secret to the child process. Only enable them on entries where that behavior is intended.
 - **Chrome DevTools:** Remote debugging exposes open Chrome tabs to local processes running as your user. Prefer a separate Chrome profile for agent-assisted logins.
 
 ## Running Tests
 
 ```bash
-python3 -B -m unittest test_private.py test_agents.py test_sharing.py test_reuse.py test_assistant_bridge.py test_local_vault.py test_vault.py test_v3.py
+python3 -B -m unittest test_ram_session.py test_private.py test_agents.py test_sharing.py test_reuse.py test_assistant_bridge.py test_local_vault.py test_vault.py test_v3.py
 ```
 
 ## Rebuilding the MCP App UI (Optional)

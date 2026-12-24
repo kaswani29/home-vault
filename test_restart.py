@@ -27,7 +27,7 @@ if __name__=="__main__":
     os.umask(0o077)
     with tempfile.TemporaryDirectory(dir="/private/tmp") as folder:
         root=Path(folder)
-        for name in ("home-vault.py","private_vault.py","chat_gate.py","capabilities.py","sharing.py","local_vault.py"):
+        for name in ("home-vault.py","private_vault.py","chat_gate.py","capabilities.py","sharing.py","local_vault.py","ram_session.py"):
             shutil.copy2(Path(__file__).with_name(name),root/name)
         # Only import this test's copied modules in an otherwise empty folder.
         process=subprocess.Popen([sys.executable,"-IB","-c","import sys;sys.path.insert(0,'.')\n"+child],cwd=folder)

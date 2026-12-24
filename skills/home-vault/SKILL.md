@@ -19,5 +19,5 @@ Never ask the user to type or paste a password, API key, or secret directly into
    - **HTTP/REST API calls:** `home_vault_http(name, url, method?, headers?, body?)` — injects auth locally on allowed hosts and returns status + scrubbed response.
    - **Local config / `.env` / USB files:** `home_vault_inject(name, path, placeholder, username_placeholder?, encoding?)` — writes directly to the file without exposing the secret in chat.
    - **Scoped CLI tools (`wrangler`, `gh`, scripts):** `home_vault_exec(name, env_var, command, cwd?)` — runs with a sanitized environment and scrubs stdout/stderr.
-   - **Manage / Lock:** `home_vault_manage()` opens the Home Vault side-pane / sidebar manager.
+   - **Manage / Lock / Unlock:** `home_vault_manage()` opens the Home Vault side-pane / sidebar manager. If the vault is locked in RAM-only mode (e.g., after a Mac reboot), call `home_vault_unlock(mode="local"|"phone")` so the user can unlock once with Touch ID, iPhone Face ID passkey, or passphrase — never ask for their passphrase in chat.
 4. **Failure discipline:** Never retry a rejected login automatically. Stop and report the status clearly.

@@ -5,7 +5,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 SOURCE=Path(__file__).resolve().parent
-FILES=("home-vault.py","private_vault.py","chat_gate.py","capabilities.py","sharing.py","local_vault.py")
+FILES=("home-vault.py","private_vault.py","chat_gate.py","capabilities.py","sharing.py","local_vault.py","ram_session.py")
 CHAT="aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee"
 
 def fixture(root,source):

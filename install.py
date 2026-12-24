@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Install Home Vault v3.1 for Google Antigravity, Claude Code, and OpenAI Codex on macOS."""
+"""Install Home Vault v3.2 for Google Antigravity, Claude Code, and OpenAI Codex on macOS."""
 import argparse
 import hashlib
 import os
@@ -54,11 +54,13 @@ def main() -> int:
     db = root / "private/vault.json"
     before = hashlib.sha256(db.read_bytes()).digest() if db.exists() else None
 
-    shebang_files = {"assistant_bridge.py", "private_vault.py", "home-vault.py"}
-    exec_files = {"assistant_bridge.py", "home-vault.py"}
+    shebang_files = {"assistant_bridge.py", "private_vault.py", "home-vault.py", "ram_session.py"}
+    exec_files = {"assistant_bridge.py", "home-vault.py", "ram_session.py"}
     core_files = (
         "local_vault.py",
         "local_save.html",
+        "ram_session.py",
+        "unlock.html",
         "mcp_app.html",
         "assistant_bridge.py",
         "private_vault.py",
@@ -148,7 +150,7 @@ def main() -> int:
     if before is not None:
         assert hashlib.sha256(db.read_bytes()).digest() == before, "Existing vault.json changed unexpectedly!"
         print("Existing vault.json preserved unchanged.")
-    print("Home Vault v3.1 installed cleanly.")
+    print("Home Vault v3.2 installed cleanly.")
     return 0
 
 

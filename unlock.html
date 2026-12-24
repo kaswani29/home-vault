@@ -1,0 +1,266 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light">
+<title>Home Vault · Unlock</title>
+<style nonce="@NONCE@">
+*{box-sizing:border-box}
+body{background:#f3f5f0;color:#122f2d;font:16px/1.48 -apple-system,BlinkMacSystemFont,system-ui,sans-serif;margin:0;padding:clamp(18px,5vh,64px) 18px}
+main{max-width:460px;margin:auto}
+header{display:flex;align-items:center;gap:10px;font-weight:650;letter-spacing:-.02em;margin:0 0 18px 4px;font-size:18px}
+svg{width:32px;height:32px;color:#116052}
+section{background:#fff;padding:clamp(20px,5vw,30px);border-radius:22px;box-shadow:0 6px 20px #1630200b}
+small{font-size:12px;font-weight:700;color:#28665c;text-transform:uppercase;letter-spacing:.09em}
+h1{font-size:26px;line-height:1.15;letter-spacing:-.03em;margin:10px 0 8px}
+p{font-size:15px;color:#425752;margin:8px 0 16px}
+label{font-size:14px;font-weight:600;display:block;margin-top:14px}
+input,button{display:block;width:100%;padding:12px 13px;border-radius:11px;font:inherit;font-size:16px}
+input{border:1px solid #8aa39e;background:#fafcf9;margin-top:6px;color:#122f2d}
+button{color:#fff;background:#09574d;border:none;font-weight:650;margin-top:16px;min-height:48px;cursor:pointer}
+button:disabled{opacity:.55;cursor:default}
+button.secondary{background:#e6f0ed;color:#145955;margin-top:10px}
+.divider{display:flex;align-items:center;gap:10px;margin:18px 0 6px;color:#5a706b;font-size:13px}
+.divider::before,.divider::after{content:"";flex:1;height:1px;background:#dce4e1}
+.hint{font-size:13px;color:#546561;margin:8px 0 0}
+.pill{display:inline-block;padding:4px 10px;border-radius:999px;background:#e6f0ed;color:#0b5d50;font-size:12px;font-weight:650;margin-bottom:8px}
+#message{font-size:14px;color:#973523;margin:14px 0 0}#message.ok{color:#0b5d50}#message:empty{display:none}
+footer{font-size:13px;color:#536660;text-align:center;margin-top:16px}
+[hidden]{display:none!important}
+</style>
+<main>
+<header><svg viewBox="0 0 36 36" fill="none" aria-hidden="true"><path d="M4 15 18 4l14 11v15H4Z" stroke="currentColor" stroke-width="2.6" stroke-linejoin="round"/><circle cx="18" cy="18" r="3" fill="currentColor"/><path d="M18 19v6" stroke="currentColor" stroke-width="3" stroke-linecap="round"/></svg>Home Vault</header>
+<section>
+<small id="badge">RAM-only encrypted vault</small>
+<h1 id="title">Unlock Home Vault</h1>
+<p id="detail">Your master key stays strictly in RAM while unlocked — zero key files are stored on disk.</p>
+
+<div id="unlockView" hidden>
+  <div id="pkUnlockBox" hidden>
+    <button type="button" id="pkUnlockBtn">Unlock with Touch ID</button>
+    <p class="hint" id="pkUnlockHint">One tap unlocks Home Vault in RAM until reboot or lock.</p>
+  </div>
+  <div id="passDivider" class="divider" hidden>or use master passphrase</div>
+  <form id="passUnlockForm" hidden>
+    <label>Master passphrase
+      <input id="unlockPass" type="password" autocomplete="current-password" minlength="8" maxlength="256">
+    </label>
+    <button type="submit" id="passUnlockBtn">Unlock with passphrase</button>
+  </form>
+</div>
+
+<div id="setupView" hidden>
+  <p class="hint">Choose <strong>Touch ID / Face ID Passkey</strong> (fastest), a <strong>Master Passphrase</strong> (works everywhere as backup), or both.</p>
+  <button type="button" id="setupPkBtn">Set up with Touch ID + Recovery Passphrase</button>
+  <label>Recovery / Master passphrase <span id="passReqHint">(recommended, 8+ chars)</span>
+    <input id="setupPass" type="password" autocomplete="new-password" minlength="8" maxlength="256" placeholder="At least 8 characters">
+  </label>
+  <label>Confirm passphrase
+    <input id="setupPass2" type="password" autocomplete="new-password" minlength="8" maxlength="256" placeholder="Re-enter passphrase">
+  </label>
+  <button type="button" class="secondary" id="setupPassOnlyBtn">Enable with passphrase only</button>
+  <p class="hint">All existing saved secrets will be re-encrypted under the RAM master key and all disk <code>.key</code> files will be deleted.</p>
+</div>
+
+<div id="addDeviceView" hidden>
+  <p>Enroll this device's passkey so you can unlock Home Vault with one tap from here too.</p>
+  <label>Device label
+    <input id="deviceLabel" type="text" maxlength="64">
+  </label>
+  <button type="button" id="addPkBtn">Add Touch ID / Face ID Passkey</button>
+</div>
+
+<button type="button" class="secondary" id="cancelBtn">Cancel</button>
+<p id="message" role="status" aria-live="polite"></p>
+</section>
+<footer>Master key stays in RAM only. Closes after unlock.</footer>
+</main>
+<script nonce="@NONCE@">
+"use strict";
+const c=@CONFIG@;
+const $=id=>document.getElementById(id);
+const enc=buf=>btoa(String.fromCharCode(...new Uint8Array(buf))).replaceAll("+","-").replaceAll("/","_").replaceAll("=","");
+const dec=str=>Uint8Array.from(atob(str.replaceAll("-","+").replaceAll("_","/")),x=>x.charCodeAt(0));
+const bioLabel=c.phone?"Face ID / Passkey":"Touch ID / Passkey";
+
+function setBusy(v){for(const el of document.querySelectorAll("input,button"))el.disabled=v;}
+function showMsg(text,ok=false){const m=$("message");m.textContent=text;m.className=ok?"ok":"";}
+function finish(msg){
+  $("unlockView").hidden=true;$("setupView").hidden=true;$("addDeviceView").hidden=true;$("cancelBtn").hidden=true;
+  $("title").textContent="Done";$("detail").textContent=msg;showMsg("You can close this tab.",true);
+}
+
+async function post(payload){
+  payload.nonce=c.nonce;
+  setBusy(true);showMsg("");
+  try{
+    const res=await fetch(location.pathname,{
+      method:"POST",redirect:"error",credentials:"omit",cache:"no-store",
+      headers:{"Content-Type":"application/json"},body:JSON.stringify(payload)
+    });
+    const text=await res.text();
+    if(res.ok){finish(text);return true;}
+    showMsg(text||"Operation failed.");
+    return false;
+  }catch(e){
+    showMsg("Connection interrupted. Please try again.");
+    return false;
+  }finally{setBusy(false);}
+}
+
+async function enrollPrfPasskey(label){
+  if(!window.PublicKeyCredential||!navigator.credentials){
+    throw new Error("WebAuthn Passkeys are not supported in this browser. Use a Master Passphrase instead.");
+  }
+  const created=await navigator.credentials.create({
+    publicKey:{
+      challenge:dec(c.challenge),
+      rp:{id:c.rp,name:"Home Vault"},
+      user:{id:dec(c.user_id),name:"home-vault",displayName:"Home Vault ("+label+")"},
+      pubKeyCredParams:[{type:"public-key",alg:-7}],
+      authenticatorSelection:{authenticatorAttachment:"platform",userVerification:"required",residentKey:"preferred"},
+      extensions:{prf:{}},
+      timeout:90000
+    }
+  });
+  const ext=created.getClientExtensionResults?created.getClientExtensionResults():{};
+  if(!(ext.prf&&ext.prf.enabled)){
+    throw new Error("This browser/device does not support WebAuthn PRF key derivation yet. Use a Master Passphrase below (Touch ID / Apple Passwords can still autofill it).");
+  }
+  const pubBuf=created.response.getPublicKey&&created.response.getPublicKey();
+  if(!pubBuf)throw new Error("Browser did not expose passkey public key.");
+  showMsg("Confirm once more with "+bioLabel+" to bind encryption key...",true);
+  const got=await navigator.credentials.get({
+    publicKey:{
+      challenge:dec(c.challenge),
+      rpId:c.rp,
+      userVerification:"required",
+      allowCredentials:[{type:"public-key",id:created.rawId}],
+      extensions:{prf:{eval:{first:dec(c.prf_salt)}}},
+      timeout:90000
+    }
+  });
+  const gotExt=got.getClientExtensionResults?got.getClientExtensionResults():{};
+  const first=gotExt.prf&&gotExt.prf.results&&gotExt.prf.results.first;
+  if(!first)throw new Error("Authenticator did not return PRF secret.");
+  return {
+    id:enc(created.rawId),
+    public:enc(pubBuf),
+    label,
+    prf_first:enc(first),
+    assertion:{
+      id:enc(got.rawId),
+      client:enc(got.response.clientDataJSON),
+      auth:enc(got.response.authenticatorData),
+      signature:enc(got.response.signature)
+    }
+  };
+}
+
+if(c.phone)$("badge").textContent="iPhone · RAM-only encrypted vault";
+
+if(c.action==="unlock"){
+  $("title").textContent="Unlock Home Vault";
+  $("unlockView").hidden=false;
+  const hasPk=Array.isArray(c.rp_slots)&&c.rp_slots.length>0;
+  if(hasPk){
+    $("pkUnlockBox").hidden=false;
+    $("pkUnlockBtn").textContent="Unlock with "+bioLabel;
+  }
+  if(c.has_passphrase){
+    $("passUnlockForm").hidden=false;
+    if(hasPk)$("passDivider").hidden=false;
+  }
+  $("pkUnlockBtn").onclick=async()=>{
+    setBusy(true);showMsg("");
+    try{
+      const slots=c.rp_slots;
+      const ext=slots.length===1
+        ? {prf:{eval:{first:dec(slots[0].prf_salt)}}}
+        : {prf:{evalByCredential:Object.fromEntries(slots.map(s=>[s.cred_id,{first:dec(s.prf_salt)}]))}};
+      const got=await navigator.credentials.get({
+        publicKey:{
+          challenge:dec(c.challenge),
+          rpId:c.rp,
+          userVerification:"required",
+          allowCredentials:slots.map(s=>({type:"public-key",id:dec(s.cred_id)})),
+          extensions:ext,
+          timeout:90000
+        }
+      });
+      const usedId=enc(got.rawId);
+      const slot=slots.find(s=>s.cred_id===usedId)||slots[0];
+      const gotExt=got.getClientExtensionResults?got.getClientExtensionResults():{};
+      const first=gotExt.prf&&gotExt.prf.results&&gotExt.prf.results.first;
+      if(!first)throw new Error("Authenticator did not return PRF secret.");
+      await post({
+        action:"unlock",
+        method:"passkey-prf",
+        slot_id:slot.id,
+        prf_first:enc(first),
+        assertion:{
+          id:usedId,
+          client:enc(got.response.clientDataJSON),
+          auth:enc(got.response.authenticatorData),
+          signature:enc(got.response.signature)
+        }
+      });
+    }catch(e){
+      setBusy(false);
+      showMsg(e&&e.message?e.message:"Passkey unlock cancelled.");
+    }
+  };
+  $("passUnlockForm").onsubmit=async ev=>{
+    ev.preventDefault();
+    const p=$("unlockPass").value;
+    if(p.length<8){showMsg("Enter your master passphrase.");return;}
+    await post({action:"unlock",method:"passphrase",passphrase:p});
+  };
+}else if(c.action==="setup"){
+  $("title").textContent="Enable RAM-Only Encryption";
+  $("setupView").hidden=false;
+  $("setupPkBtn").textContent="Enable with "+bioLabel+" (1-tap unlock)";
+  $("setupPkBtn").onclick=async()=>{
+    const p1=$("setupPass").value, p2=$("setupPass2").value;
+    if((p1||p2)&&(p1!==p2||p1.length<8)){
+      showMsg("If adding a recovery passphrase, both fields must match and be at least 8 characters.");
+      return;
+    }
+    setBusy(true);showMsg("Waiting for "+bioLabel+"...",true);
+    try{
+      const passkey=await enrollPrfPasskey(c.device_label);
+      const payload={action:"setup",passkey};
+      if(p1)payload.passphrase=p1;
+      await post(payload);
+    }catch(e){
+      setBusy(false);
+      showMsg(e&&e.message?e.message:"Passkey enrollment failed.");
+    }
+  };
+  $("setupPassOnlyBtn").onclick=async()=>{
+    const p1=$("setupPass").value, p2=$("setupPass2").value;
+    if(p1.length<8){showMsg("Passphrase must be at least 8 characters.");return;}
+    if(p1!==p2){showMsg("Passphrases do not match.");return;}
+    await post({action:"setup",passphrase:p1});
+  };
+}else if(c.action==="add-device"){
+  $("title").textContent="Add Unlock Passkey";
+  $("addDeviceView").hidden=false;
+  $("deviceLabel").value=c.device_label;
+  $("addPkBtn").textContent="Add "+bioLabel;
+  $("addPkBtn").onclick=async()=>{
+    const label=($("deviceLabel").value||c.device_label).trim();
+    setBusy(true);showMsg("Waiting for "+bioLabel+"...",true);
+    try{
+      const passkey=await enrollPrfPasskey(label);
+      await post({action:"add-device",passkey});
+    }catch(e){
+      setBusy(false);
+      showMsg(e&&e.message?e.message:"Passkey enrollment failed.");
+    }
+  };
+}
+
+$("cancelBtn").onclick=()=>post({action:"cancel"});
+</script>
+</html>
